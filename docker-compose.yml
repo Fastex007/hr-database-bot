@@ -9,12 +9,12 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
-    command: 'python manage.py runserver 0.0.0.0:8000'
+    command: 'python manage.py runserver 0.0.0.0:8013'
     build:
       context: .
       dockerfile: app/Dockerfile
     ports:
-      - "0.0.0.0:8000:8000"
+      - "0.0.0.0:8013:8013"
     volumes:
       - ./app:/app
     environment: &app_env
