@@ -152,7 +152,7 @@ hr-cv-files/
 - ✅ **app** - Django приложение (порт 8000)
 - ✅ **db** - PostgreSQL 17.2 (порт 55433)
 - ✅ **redis** - Redis Stack (порт 56380)
-- ✅ **minio** - MinIO Storage (порты 9000, 9001)
+- ✅ **minio** - MinIO Storage (порты 9001, 9002)
 - ✅ **huey** - Фоновый worker для задач
 - ✅ **bot** - Telegram Bot сервис
 

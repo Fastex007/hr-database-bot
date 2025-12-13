@@ -74,7 +74,7 @@ docker-compose exec app python manage.py createsuperuser
 
 - **Django Admin**: http://localhost:8000/admin/
 - **API Documentation**: http://localhost:8000/api/docs
-- **MinIO Console**: http://localhost:9001/ (minioadmin / minioadmin)
+- **MinIO Console**: http://localhost:9002/ (minioadmin / minioadmin)
 
 ## 🛠 Полезные команды
 

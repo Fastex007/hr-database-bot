@@ -89,7 +89,7 @@ docker-compose up -d
 Это запустит:
 - PostgreSQL (порт 55433)
 - Redis (порт 56380)
-- MinIO (порты 9000, 9001)
+- MinIO (порты 9001, 9002)
 - Django приложение (порт 8000)
 - Huey worker
 - Telegram Bot
@@ -109,7 +109,7 @@ docker-compose exec app python manage.py createsuperuser
 7. **Проверьте, что все работает**
 
 - Django Admin: http://localhost:8000/admin/
-- MinIO Console: http://localhost:9001/ (minioadmin / minioadmin)
+- MinIO Console: http://localhost:9002/ (minioadmin / minioadmin)
 - API Docs: http://localhost:8000/api/docs
 
 ## Использование
@@ -240,7 +240,7 @@ docker-compose restart bot
 ### MinIO не доступен
 
 1. Проверьте, что MinIO запущен: `docker-compose ps minio`
-2. Откройте консоль: http://localhost:9001/
+2. Откройте консоль: http://localhost:9002/
 3. Проверьте, что bucket создан
 
 ## Лицензия
