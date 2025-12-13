@@ -452,8 +452,21 @@ async def additional_info_handler(update: Update, context: ContextTypes.DEFAULT_
             )
             return ConversationHandler.END
 
-        # Получаем пользователя
-        telegram_user = await sync_to_async(TelegramUser.objects.get)(telegram_id=update.effective_user.id)
+        # Получаем или создаем пользователя
+        telegram_user, created = await sync_to_async(TelegramUser.objects.get_or_create)(
+            telegram_id=update.effective_user.id,
+            defaults={
+                "username": update.effective_user.username,
+                "first_name": update.effective_user.first_name,
+                "last_name": update.effective_user.last_name,
+            },
+        )
+        if created:
+            logger.warning(
+                f"Пользователь {update.effective_user.id} не был найден в базе и был создан автоматически. "
+                f"Username: {update.effective_user.username}, "
+                f"Имя: {update.effective_user.first_name} {update.effective_user.last_name}"
+            )
 
         # Создаем заявку
         application = await sync_to_async(ApplicationModel.objects.create)(
