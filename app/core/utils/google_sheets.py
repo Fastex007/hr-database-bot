@@ -16,6 +16,8 @@ class GoogleSheetsClient:
     def __init__(self):
         self.client = None
         self.spreadsheet = None
+        self._vacancies_cache = {}  # Кэш для списка вакансий {ID: полное_название}
+        self._cache_timestamp = None  # Время последнего обновления кэша
         self._initialize_client()
 
     def _initialize_client(self):
@@ -53,6 +55,90 @@ class GoogleSheetsClient:
         except Exception as e:
             logger.error(f"Ошибка при инициализации Google Sheets клиента: {e}")
 
+    def _load_vacancies_list(self) -> dict:
+        """
+        Загрузить список вакансий с вкладки "ID вакансий"
+
+        Returns:
+            dict: Словарь {ID: полное_название_с_ID}
+        """
+        if not self.client or not self.spreadsheet:
+            logger.warning("Google Sheets клиент не инициализирован")
+            return {}
+
+        try:
+            # Получаем вкладку "ID вакансий"
+            try:
+                worksheet = self.spreadsheet.worksheet("ID вакансий")
+            except gspread.exceptions.WorksheetNotFound:
+                logger.warning("Вкладка 'ID вакансий' не найдена в Google Sheets")
+                return {}
+
+            # Получаем все значения из вкладки
+            all_values = worksheet.get_all_values()
+
+            # Пропускаем заголовок и строим словарь
+            # Предполагаем, что первая колонка - это полное название вакансии с ID
+            # Формат может быть: "Название вакансии - ID" или просто список вакансий
+            vacancies = {}
+
+            for row in all_values[1:]:  # Пропускаем заголовок
+                if not row or not row[0]:  # Пропускаем пустые строки
+                    continue
+
+                vacancy_full_name = row[0].strip()
+                if not vacancy_full_name:
+                    continue
+
+                # Пытаемся извлечь ID из названия вакансии
+                # Формат может быть: "Название - 1234" или "Название - ID: 1234"
+                import re
+
+                # Ищем ID в конце строки (последовательность цифр после дефиса)
+                match = re.search(r'-\s*(\d+)\s*$', vacancy_full_name)
+                if match:
+                    vacancy_id = match.group(1)
+                    vacancies[vacancy_id] = vacancy_full_name
+                    logger.debug(f"Найдена вакансия: ID={vacancy_id}, название={vacancy_full_name}")
+
+            logger.info(f"Загружено {len(vacancies)} вакансий из вкладки 'ID вакансий'")
+            return vacancies
+
+        except Exception as e:
+            logger.error(f"Ошибка при загрузке списка вакансий: {e}", exc_info=True)
+            return {}
+
+    def get_vacancy_full_name(self, vacancy_id: str) -> str:
+        """
+        Получить полное название вакансии по ID
+
+        Args:
+            vacancy_id: ID вакансии
+
+        Returns:
+            str: Полное название вакансии с ID или сам ID, если не найдено
+        """
+        # Проверяем, нужно ли обновить кэш (если прошло больше 5 минут)
+        from datetime import timedelta
+
+        now = datetime.now()
+        if (not self._cache_timestamp or
+            not self._vacancies_cache or
+            now - self._cache_timestamp > timedelta(minutes=5)):
+            logger.info("Обновление кэша вакансий...")
+            self._vacancies_cache = self._load_vacancies_list()
+            self._cache_timestamp = now
+
+        # Ищем вакансию в кэше
+        vacancy_full_name = self._vacancies_cache.get(str(vacancy_id))
+
+        if vacancy_full_name:
+            logger.info(f"Найдено полное название для ID {vacancy_id}: {vacancy_full_name}")
+            return vacancy_full_name
+        else:
+            logger.warning(f"Вакансия с ID {vacancy_id} не найдена в списке. Используется ID как есть.")
+            return str(vacancy_id)
+
     def add_application(self, application) -> bool:
         """
         Добавить заявку в Google Sheets (вкладка "Кандидаты партнеров")
@@ -89,13 +175,16 @@ class GoogleSheetsClient:
             # J - Ответственный
             # K - Дата неймчека
 
+            # Получаем полное название вакансии по ID
+            vacancy_full_name = self.get_vacancy_full_name(application.vacancy_id)
+
             # Формируем данные НАЧИНАЯ С КОЛОНКИ B (пропускаем колонку A с формулой "Норм парт")
             row_data = [
                 application.company_name,  # B - Партнер (компания)
                 application.candidate_full_name,  # C - ФИО кандидата
                 "",  # D - Должность (пустое, заполнят вручную)
                 "",  # E - Грейд (пустое, заполнят вручную)
-                application.vacancy_id,  # F - ID вакансий
+                vacancy_full_name,  # F - ID вакансий (полное название или ID)
                 "Получено CV",  # G - Статус (автоматически ставим "Получено CV")
                 "",  # H - Комментарий (пустое)
                 float(application.hourly_rate),  # I - Ставка
@@ -116,6 +205,18 @@ class GoogleSheetsClient:
                 f"(вкладка 'Кандидаты партнеров'): {application.candidate_full_name} "
                 f"от {application.company_name}, ответственный: {application.receiver.full_name if application.receiver else 'не назначен'}"
             )
+
+            # Добавляем запись в историю
+            if application.receiver:
+                self.add_history_entry(
+                    responsible_name=application.receiver.full_name,
+                    vacancy_full_name=vacancy_full_name,
+                    company_name=application.company_name,
+                    action="Получено CV"
+                )
+            else:
+                logger.warning("Ответственный не назначен, запись в историю не добавлена")
+
             return True
 
         except Exception as e:
@@ -161,6 +262,62 @@ class GoogleSheetsClient:
 
         except Exception as e:
             logger.error(f"Ошибка при обновлении статуса заявки в Google Sheets: {e}")
+            return False
+
+    def add_history_entry(
+        self,
+        responsible_name: str,
+        vacancy_full_name: str,
+        company_name: str,
+        action: str = "Получено CV"
+    ) -> bool:
+        """
+        Добавить запись в историю изменений
+
+        Args:
+            responsible_name: ФИО ответственного
+            vacancy_full_name: Полное название вакансии с ID
+            company_name: Название компании партнера
+            action: Действие (по умолчанию "Получено CV")
+
+        Returns:
+            bool: True если успешно, False если ошибка
+        """
+        if not self.client or not self.spreadsheet:
+            logger.warning("Google Sheets клиент не инициализирован")
+            return False
+
+        try:
+            # Получаем вкладку "История"
+            try:
+                worksheet = self.spreadsheet.worksheet("История")
+            except gspread.exceptions.WorksheetNotFound:
+                logger.warning("Вкладка 'История' не найдена в Google Sheets")
+                return False
+
+            # Формируем запись для истории
+            # Формат: Дата и время | ФИО ответственного | Название вакансии | Компания | Действие
+            timestamp = datetime.now().strftime("%d.%m.%Y %H:%M:%S")
+
+            row_data = [
+                timestamp,             # Дата и время
+                responsible_name,      # ФИО ответственного
+                vacancy_full_name,     # Полное название вакансии с ID
+                company_name,          # Компания партнера
+                action                 # Действие
+            ]
+
+            # Добавляем запись в конец таблицы
+            worksheet.append_row(row_data, value_input_option='USER_ENTERED')
+
+            logger.info(
+                f"Запись добавлена в историю: {timestamp} | {responsible_name} | "
+                f"{vacancy_full_name} | {company_name} | {action}"
+            )
+            return True
+
+        except Exception as e:
+            logger.error(f"Ошибка при добавлении записи в историю: {e}", exc_info=True)
             return False
 
 
