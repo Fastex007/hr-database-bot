@@ -57,7 +57,7 @@ class GoogleSheetsClient:
 
     def _load_vacancies_list(self) -> dict:
         """
-        Загрузить список вакансий с вкладки "ID вакансий"
+        Загрузить список вакансий с вкладки "Наши проекты" (колонка A)
 
         Returns:
             dict: Словарь {ID: полное_название_с_ID}
@@ -67,31 +67,28 @@ class GoogleSheetsClient:
             return {}
 
         try:
-            # Получаем вкладку "ID вакансий"
+            # Получаем вкладку "Наши проекты"
             try:
-                worksheet = self.spreadsheet.worksheet("ID вакансий")
+                worksheet = self.spreadsheet.worksheet("Наши проекты")
             except gspread.exceptions.WorksheetNotFound:
-                logger.warning("Вкладка 'ID вакансий' не найдена в Google Sheets")
+                logger.warning("Вкладка 'Наши проекты' не найдена в Google Sheets")
                 return {}
 
-            # Получаем все значения из вкладки
-            all_values = worksheet.get_all_values()
+            # Получаем все значения из колонки A
+            # Колонка A содержит полные названия вакансий с ID в конце
+            # Формат: "Название компании - Должность - ID"
+            col_values = worksheet.col_values(1)  # Колонка A (индекс 1)
 
-            # Пропускаем заголовок и строим словарь
-            # Предполагаем, что первая колонка - это полное название вакансии с ID
-            # Формат может быть: "Название вакансии - ID" или просто список вакансий
             vacancies = {}
 
-            for row in all_values[1:]:  # Пропускаем заголовок
-                if not row or not row[0]:  # Пропускаем пустые строки
+            for vacancy_full_name in col_values[1:]:  # Пропускаем заголовок
+                if not vacancy_full_name or not vacancy_full_name.strip():
                     continue
 
-                vacancy_full_name = row[0].strip()
-                if not vacancy_full_name:
-                    continue
+                vacancy_full_name = vacancy_full_name.strip()
 
                 # Пытаемся извлечь ID из названия вакансии
-                # Формат может быть: "Название - 1234" или "Название - ID: 1234"
+                # Формат: "Лемана Про - Middle Аналитика логистики - 5554"
                 import re
 
                 # Ищем ID в конце строки (последовательность цифр после дефиса)
@@ -101,7 +98,7 @@ class GoogleSheetsClient:
                     vacancies[vacancy_id] = vacancy_full_name
                     logger.debug(f"Найдена вакансия: ID={vacancy_id}, название={vacancy_full_name}")
 
-            logger.info(f"Загружено {len(vacancies)} вакансий из вкладки 'ID вакансий'")
+            logger.info(f"Загружено {len(vacancies)} вакансий из вкладки 'Наши проекты' (колонка A)")
             return vacancies
 
         except Exception as e:
@@ -296,15 +293,16 @@ class GoogleSheetsClient:
                 return False
 
             # Формируем запись для истории
-            # Формат: Дата и время | ФИО ответственного | Название вакансии | Компания | Действие
+            # Формат: A: Дата и время | B: ФИО ответственного | C: Название вакансии | D: Компания | E: (пусто) | F: Действие
             timestamp = datetime.now().strftime("%d.%m.%Y %H:%M:%S")
 
             row_data = [
-                timestamp,             # Дата и время
-                responsible_name,      # ФИО ответственного
-                vacancy_full_name,     # Полное название вакансии с ID
-                company_name,          # Компания партнера
-                action                 # Действие
+                timestamp,             # A: Дата и время
+                responsible_name,      # B: ФИО ответственного
+                vacancy_full_name,     # C: Полное название вакансии с ID
+                company_name,          # D: Компания партнера
+                "",                    # E: Пустая колонка
+                action                 # F: Действие
             ]
 
             # Добавляем запись в конец таблицы
