@@ -632,13 +632,34 @@ def main():
             MessageHandler(filters.Regex("^📝 Создать заявку$"), new_application),
         ],
         states={
-            VACANCY_ID: [MessageHandler(filters.TEXT & ~filters.COMMAND, vacancy_id_handler)],
-            COMPANY_NAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, company_name_handler)],
-            CANDIDATE_NAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, candidate_name_handler)],
-            CV_FILE: [MessageHandler(filters.Document.ALL | filters.ALL, cv_file_handler)],
-            HOURLY_RATE: [MessageHandler(filters.TEXT & ~filters.COMMAND, hourly_rate_handler)],
-            REQUIREMENTS: [MessageHandler(filters.TEXT & ~filters.COMMAND, requirements_handler)],
-            ADDITIONAL_INFO: [MessageHandler(filters.TEXT & ~filters.COMMAND, additional_info_handler)],
+            VACANCY_ID: [
+                MessageHandler(filters.Regex("^❌ Отмена$"), cancel),
+                MessageHandler(filters.TEXT & ~filters.COMMAND, vacancy_id_handler),
+            ],
+            COMPANY_NAME: [
+                MessageHandler(filters.Regex("^❌ Отмена$"), cancel),
+                MessageHandler(filters.TEXT & ~filters.COMMAND, company_name_handler),
+            ],
+            CANDIDATE_NAME: [
+                MessageHandler(filters.Regex("^❌ Отмена$"), cancel),
+                MessageHandler(filters.TEXT & ~filters.COMMAND, candidate_name_handler),
+            ],
+            CV_FILE: [
+                MessageHandler(filters.Regex("^❌ Отмена$"), cancel),
+                MessageHandler(filters.Document.ALL | filters.ALL, cv_file_handler),
+            ],
+            HOURLY_RATE: [
+                MessageHandler(filters.Regex("^❌ Отмена$"), cancel),
+                MessageHandler(filters.TEXT & ~filters.COMMAND, hourly_rate_handler),
+            ],
+            REQUIREMENTS: [
+                MessageHandler(filters.Regex("^❌ Отмена$"), cancel),
+                MessageHandler(filters.TEXT & ~filters.COMMAND, requirements_handler),
+            ],
+            ADDITIONAL_INFO: [
+                MessageHandler(filters.Regex("^❌ Отмена$"), cancel),
+                MessageHandler(filters.TEXT & ~filters.COMMAND, additional_info_handler),
+            ],
         },
         fallbacks=[
             CommandHandler("cancel", cancel),
