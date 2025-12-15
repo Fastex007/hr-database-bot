@@ -507,7 +507,7 @@ async def additional_info_handler(update: Update, context: ContextTypes.DEFAULT_
         if birth_date:
             success_message += f"🎂 <b>Дата рождения:</b> {birth_date.strftime('%d.%m.%Y')}\n"
 
-        success_message += "\n🔔 Получатель будет уведомлен о новой заявке."
+        success_message += "\n🔔 Менеджер WMT уже уведомлен о новом кандидате."
 
         await update.message.reply_text(success_message, parse_mode="HTML", reply_markup=get_main_keyboard())
 

@@ -207,6 +207,7 @@ class GoogleSheetsClient:
             if application.receiver:
                 self.add_history_entry(
                     responsible_name=application.receiver.full_name,
+                    candidate_name=application.candidate_full_name,
                     vacancy_full_name=vacancy_full_name,
                     company_name=application.company_name,
                     action="Получено CV"
@@ -264,6 +265,7 @@ class GoogleSheetsClient:
     def add_history_entry(
         self,
         responsible_name: str,
+        candidate_name: str,
         vacancy_full_name: str,
         company_name: str,
         action: str = "Получено CV"
@@ -273,6 +275,7 @@ class GoogleSheetsClient:
 
         Args:
             responsible_name: ФИО ответственного
+            candidate_name: ФИО кандидата
             vacancy_full_name: Полное название вакансии с ID
             company_name: Название компании партнера
             action: Действие (по умолчанию "Получено CV")
@@ -293,15 +296,15 @@ class GoogleSheetsClient:
                 return False
 
             # Формируем запись для истории
-            # Формат: A: Дата и время | B: ФИО ответственного | C: Название вакансии | D: Компания | E: (пусто) | F: Действие
+            # Формат: A: Дата и время | B: ФИО ответственного | C: ФИО кандидата | D: Название вакансии | E: Компания | F: Действие
             timestamp = datetime.now().strftime("%d.%m.%Y %H:%M:%S")
 
             row_data = [
                 timestamp,             # A: Дата и время
                 responsible_name,      # B: ФИО ответственного
-                vacancy_full_name,     # C: Полное название вакансии с ID
-                company_name,          # D: Компания партнера
-                "",                    # E: Пустая колонка
+                candidate_name,        # C: ФИО кандидата
+                vacancy_full_name,     # D: Полное название вакансии с ID
+                company_name,          # E: Компания партнера
                 action                 # F: Действие
             ]
 
