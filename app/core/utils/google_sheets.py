@@ -85,7 +85,8 @@ class GoogleSheetsClient:
                 if not vacancy_full_name or not vacancy_full_name.strip():
                     continue
 
-                vacancy_full_name = vacancy_full_name.strip()
+                # Очищаем от лишних пробелов и нормализуем
+                vacancy_full_name = " ".join(vacancy_full_name.split())
 
                 # Пытаемся извлечь ID из названия вакансии
                 # Формат: "Лемана Про - Middle Аналитика логистики - 5554"
@@ -95,6 +96,7 @@ class GoogleSheetsClient:
                 match = re.search(r'-\s*(\d+)\s*$', vacancy_full_name)
                 if match:
                     vacancy_id = match.group(1)
+                    # Сохраняем точное значение из таблицы
                     vacancies[vacancy_id] = vacancy_full_name
                     logger.debug(f"Найдена вакансия: ID={vacancy_id}, название={vacancy_full_name}")
 
@@ -204,16 +206,12 @@ class GoogleSheetsClient:
             )
 
             # Добавляем запись в историю
-            if application.receiver:
-                self.add_history_entry(
-                    responsible_name=application.receiver.full_name,
-                    candidate_name=application.candidate_full_name,
-                    vacancy_full_name=vacancy_full_name,
-                    company_name=application.company_name,
-                    action="Получено CV"
-                )
-            else:
-                logger.warning("Ответственный не назначен, запись в историю не добавлена")
+            self.add_history_entry(
+                candidate_name=application.candidate_full_name,
+                vacancy_full_name=vacancy_full_name,
+                company_name=application.company_name,
+                action="Получено CV"
+            )
 
             return True
 
@@ -264,7 +262,6 @@ class GoogleSheetsClient:
 
     def add_history_entry(
         self,
-        responsible_name: str,
         candidate_name: str,
         vacancy_full_name: str,
         company_name: str,
@@ -274,7 +271,6 @@ class GoogleSheetsClient:
         Добавить запись в историю изменений
 
         Args:
-            responsible_name: ФИО ответственного
             candidate_name: ФИО кандидата
             vacancy_full_name: Полное название вакансии с ID
             company_name: Название компании партнера
@@ -296,15 +292,15 @@ class GoogleSheetsClient:
                 return False
 
             # Формируем запись для истории
-            # Формат: A: Дата и время | B: ФИО ответственного | C: ФИО кандидата | D: Название вакансии | E: Компания | F: Действие
+            # Формат: A: Дата и время | B: ФИО кандидата | C: Название вакансии | D: Компания | E: (пусто) | F: Действие
             timestamp = datetime.now().strftime("%d.%m.%Y %H:%M:%S")
 
             row_data = [
                 timestamp,             # A: Дата и время
-                responsible_name,      # B: ФИО ответственного
-                candidate_name,        # C: ФИО кандидата
-                vacancy_full_name,     # D: Полное название вакансии с ID
-                company_name,          # E: Компания партнера
+                candidate_name,        # B: ФИО кандидата
+                vacancy_full_name,     # C: Полное название вакансии с ID
+                company_name,          # D: Компания партнера
+                "",                    # E: Пустая колонка
                 action                 # F: Действие
             ]
 

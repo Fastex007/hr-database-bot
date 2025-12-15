@@ -25,49 +25,63 @@ REDIS_KEY_RECEIVER_INDEX = "current_receiver_index"
 
 async def notify_receivers(bot: Bot, application: Application):
     """
-    Отправить уведомление следующему получателю по очереди (round-robin)
+    Отправить уведомление получателю.
+    Если отправитель сам является получателем - назначаем заявку ему.
+    Иначе используем round-robin между всеми получателями.
 
     Args:
         bot: Telegram Bot instance
         application: Заявка
     """
-    # Получаем всех активных получателей, отсортированных по ID для стабильности
-    receivers = await sync_to_async(list)(
-        TelegramUser.objects.filter(is_receiver=True, is_active=True).order_by('id')
-    )
+    # Проверяем, является ли отправитель получателем
+    sender = application.sender
+    if sender.is_receiver and sender.is_active:
+        # Отправитель сам является получателем - назначаем заявку ему
+        receiver = sender
+        logger.info(
+            f"Отправитель {sender.full_name} является получателем - "
+            f"заявка #{application.id} автоматически назначена ему"
+        )
+        current_index = None  # Не используем индекс для этого случая
+    else:
+        # Отправитель не является получателем - используем round-robin
+        # Получаем всех активных получателей, отсортированных по ID для стабильности
+        receivers = await sync_to_async(list)(
+            TelegramUser.objects.filter(is_receiver=True, is_active=True).order_by('id')
+        )
 
-    if not receivers:
-        logger.warning("Нет активных получателей для отправки уведомлений")
-        return
+        if not receivers:
+            logger.warning("Нет активных получателей для отправки уведомлений")
+            return
 
-    # Получаем текущий индекс из Redis
-    try:
-        current_index = redis_client.get(REDIS_KEY_RECEIVER_INDEX)
-        if current_index is None:
+        # Получаем текущий индекс из Redis
+        try:
+            current_index = redis_client.get(REDIS_KEY_RECEIVER_INDEX)
+            if current_index is None:
+                current_index = 0
+            else:
+                current_index = int(current_index)
+        except Exception as e:
+            logger.error(f"Ошибка при получении индекса из Redis: {e}")
             current_index = 0
-        else:
-            current_index = int(current_index)
-    except Exception as e:
-        logger.error(f"Ошибка при получении индекса из Redis: {e}")
-        current_index = 0
 
-    # Проверяем, что индекс не выходит за границы (на случай если количество получателей изменилось)
-    if current_index >= len(receivers):
-        current_index = 0
+        # Проверяем, что индекс не выходит за границы (на случай если количество получателей изменилось)
+        if current_index >= len(receivers):
+            current_index = 0
 
-    # Получаем следующего получателя по очереди
-    receiver = receivers[current_index]
+        # Получаем следующего получателя по очереди
+        receiver = receivers[current_index]
+
+        # Обновляем индекс для следующей заявки (круговой счетчик)
+        next_index = (current_index + 1) % len(receivers)
+        try:
+            redis_client.set(REDIS_KEY_RECEIVER_INDEX, next_index)
+        except Exception as e:
+            logger.error(f"Ошибка при сохранении индекса в Redis: {e}")
 
     # Сохраняем получателя в заявке
     application.receiver = receiver
     await sync_to_async(application.save)(update_fields=['receiver'])
-
-    # Обновляем индекс для следующей заявки (круговой счетчик)
-    next_index = (current_index + 1) % len(receivers)
-    try:
-        redis_client.set(REDIS_KEY_RECEIVER_INDEX, next_index)
-    except Exception as e:
-        logger.error(f"Ошибка при сохранении индекса в Redis: {e}")
 
     # Формируем красивое сообщение с эмодзи
     message_parts = [
@@ -150,10 +164,21 @@ async def notify_receivers(bot: Bot, application: Application):
                     parse_mode="HTML",
                 )
 
-        logger.info(
-            f"Уведомление о заявке #{application.id} отправлено получателю "
-            f"{receiver.full_name} (ID: {receiver.telegram_id}) - позиция в очереди: {current_index + 1}/{len(receivers)}"
-        )
+        if current_index is not None:
+            # Заявка была назначена через round-robin
+            receivers_count = await sync_to_async(
+                TelegramUser.objects.filter(is_receiver=True, is_active=True).count
+            )()
+            logger.info(
+                f"Уведомление о заявке #{application.id} отправлено получателю "
+                f"{receiver.full_name} (ID: {receiver.telegram_id}) - позиция в очереди: {current_index + 1}/{receivers_count}"
+            )
+        else:
+            # Заявка была назначена отправителю
+            logger.info(
+                f"Уведомление о заявке #{application.id} отправлено получателю "
+                f"{receiver.full_name} (ID: {receiver.telegram_id}) - назначена отправителю"
+            )
 
     except TelegramError as e:
         logger.error(f"Ошибка при отправке уведомления получателю {receiver.telegram_id}: {e}")
