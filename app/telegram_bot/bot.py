@@ -117,7 +117,7 @@ async def new_application(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     await update.message.reply_text(
         "Начинаем процесс создания заявки.\n\n"
-        "<b>Шаг 1/7:</b> Пожалуйста, укажите <b>ID вакансии</b>",
+        "<b>Шаг 1/7:</b> Пожалуйста, укажите <b>ID вакансии (только номер)</b>",
         parse_mode="HTML",
         reply_markup=get_cancel_keyboard(),
     )
@@ -132,12 +132,23 @@ async def vacancy_id_handler(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     if not vacancy_id:
         await update.message.reply_text(
-            "❌ ID вакансии не может быть пустым. Пожалуйста, укажите ID вакансии:",
+            "❌ ID вакансии не может быть пустым. Пожалуйста, укажите ID вакансии (только номер):",
             parse_mode="HTML",
         )
         return VACANCY_ID
 
-    context.user_data["vacancy_id"] = vacancy_id
+    # Убираем пробелы из введенного значения
+    vacancy_id_clean = vacancy_id.replace(" ", "")
+
+    # Проверяем, что это число
+    if not vacancy_id_clean.isdigit():
+        await update.message.reply_text(
+            "❌ ID вакансии должен содержать только цифры. Пожалуйста, укажите корректное число в качестве ID вакансии:",
+            parse_mode="HTML",
+        )
+        return VACANCY_ID
+
+    context.user_data["vacancy_id"] = vacancy_id_clean
     await update.message.reply_text(
         "<b>Шаг 2/7:</b> Введите <b>наименование вашей компании</b>",
         parse_mode="HTML",
