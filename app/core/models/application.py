@@ -95,6 +95,11 @@ class Application(models.Model):
             models.Index(fields=["status"]),
             models.Index(fields=["company_name"]),
             models.Index(fields=["receiver"]),
+            # Индексы для поиска дубликатов кандидатов
+            models.Index(fields=["candidate_email"]),
+            models.Index(fields=["candidate_phone"]),
+            models.Index(fields=["candidate_telegram_username"]),
+            models.Index(fields=["candidate_full_name"]),
         ]
 
     def __str__(self):

@@ -9,6 +9,7 @@ from django.conf import settings
 from asgiref.sync import sync_to_async
 from core.models import TelegramUser, Application
 from core.utils.minio_client import get_minio_client
+from core.utils.candidate_matcher import find_existing_candidate
 
 logger = logging.getLogger(__name__)
 
@@ -25,8 +26,12 @@ REDIS_KEY_RECEIVER_INDEX = "current_receiver_index"
 
 async def notify_receivers(bot: Bot, application: Application):
     """
-    Отправить уведомление следующему получателю по очереди (round-robin).
-    Все заявки распределяются равномерно между всеми получателями.
+    Отправить уведомление получателю с учетом истории кандидата.
+
+    Логика назначения:
+    1. Проверяем, не отправлялся ли этот кандидат ранее (по email, телефону, ФИО)
+    2. Если да - назначаем того же получателя (вне очереди)
+    3. Если нет - используем round-robin для равномерного распределения
 
     Args:
         bot: Telegram Bot instance
@@ -41,38 +46,67 @@ async def notify_receivers(bot: Bot, application: Application):
         logger.warning("Нет активных получателей для отправки уведомлений")
         return
 
-    # Получаем текущий индекс из Redis
-    try:
-        current_index = redis_client.get(REDIS_KEY_RECEIVER_INDEX)
-        if current_index is None:
-            current_index = 0
+    receiver = None
+    assignment_reason = "round-robin"  # По умолчанию используем round-robin
+
+    # Шаг 1: Проверяем, отправлялся ли этот кандидат ранее
+    existing_application = await sync_to_async(find_existing_candidate)(
+        candidate_full_name=application.candidate_full_name,
+        candidate_email=application.candidate_email,
+        candidate_phone=application.candidate_phone,
+        candidate_telegram_username=application.candidate_telegram_username
+    )
+
+    if existing_application and existing_application.receiver:
+        # Проверяем, что предыдущий получатель все еще активен
+        if existing_application.receiver in receivers:
+            receiver = existing_application.receiver
+            assignment_reason = "existing_candidate"
+            logger.info(
+                f"Кандидат '{application.candidate_full_name}' уже отправлялся ранее "
+                f"(заявка #{existing_application.id}). Назначаем того же получателя: "
+                f"{receiver.full_name} (вне очереди)"
+            )
         else:
-            current_index = int(current_index)
-    except Exception as e:
-        logger.error(f"Ошибка при получении индекса из Redis: {e}")
-        current_index = 0
+            logger.warning(
+                f"Предыдущий получатель кандидата '{application.candidate_full_name}' "
+                f"({existing_application.receiver.full_name}) неактивен. Используем round-robin."
+            )
 
-    # Проверяем, что индекс не выходит за границы (на случай если количество получателей изменилось)
-    if current_index >= len(receivers):
-        current_index = 0
+    # Шаг 2: Если кандидат новый или предыдущий получатель неактивен - используем round-robin
+    if receiver is None:
+        # Получаем текущий индекс из Redis
+        try:
+            current_index = redis_client.get(REDIS_KEY_RECEIVER_INDEX)
+            if current_index is None:
+                current_index = 0
+            else:
+                current_index = int(current_index)
+        except Exception as e:
+            logger.error(f"Ошибка при получении индекса из Redis: {e}")
+            current_index = 0
 
-    # Получаем следующего получателя по очереди
-    receiver = receivers[current_index]
+        # Проверяем, что индекс не выходит за границы (на случай если количество получателей изменилось)
+        if current_index >= len(receivers):
+            current_index = 0
+
+        # Получаем следующего получателя по очереди
+        receiver = receivers[current_index]
+
+        # Обновляем индекс для следующей заявки (круговой счетчик)
+        next_index = (current_index + 1) % len(receivers)
+        try:
+            redis_client.set(REDIS_KEY_RECEIVER_INDEX, next_index)
+            logger.info(
+                f"Round-robin: заявка #{application.id} назначена получателю {receiver.full_name} "
+                f"(позиция {current_index + 1}/{len(receivers)}), следующий индекс: {next_index}"
+            )
+        except Exception as e:
+            logger.error(f"Ошибка при сохранении индекса в Redis: {e}")
 
     # Сохраняем получателя в заявке
     application.receiver = receiver
     await sync_to_async(application.save)(update_fields=['receiver'])
-
-    # Обновляем индекс для следующей заявки (круговой счетчик)
-    next_index = (current_index + 1) % len(receivers)
-    try:
-        redis_client.set(REDIS_KEY_RECEIVER_INDEX, next_index)
-        logger.info(
-            f"Round-robin: заявка #{application.id} назначена получателю {receiver.full_name} "
-            f"(позиция {current_index + 1}/{len(receivers)}), следующий индекс: {next_index}"
-        )
-    except Exception as e:
-        logger.error(f"Ошибка при сохранении индекса в Redis: {e}")
 
     # Формируем красивое сообщение с эмодзи
     message_parts = [
@@ -83,9 +117,21 @@ async def notify_receivers(bot: Bot, application: Application):
         f"🔖 <b>ID вакансии:</b> {application.vacancy_id}",
         f"🏢 <b>Компания:</b> {application.company_name}",
         "",
+    ]
+
+    # Добавляем пометку если кандидат повторный
+    if assignment_reason == "existing_candidate" and existing_application:
+        message_parts.extend([
+            "🔄 <b>ПОВТОРНАЯ ЗАЯВКА</b>",
+            f"   Кандидат уже отправлялся ранее (заявка #{existing_application.id})",
+            f"   Предыдущая вакансия: {existing_application.vacancy_id} ({existing_application.company_name})",
+            "",
+        ])
+
+    message_parts.extend([
         "👤 <b>КАНДИДАТ</b>",
         f"   <b>ФИО:</b> {application.candidate_full_name}",
-    ]
+    ])
 
     if application.candidate_location:
         message_parts.append(f"   📍 <b>Локация:</b> {application.candidate_location}")
