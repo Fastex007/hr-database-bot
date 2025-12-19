@@ -308,7 +308,7 @@ class GoogleSheetsClient:
             worksheet.append_row(row_data, value_input_option='USER_ENTERED')
 
             logger.info(
-                f"Запись добавлена в историю: {timestamp} | {responsible_name} | "
+                f"Запись добавлена в историю: {timestamp} | {candidate_name} | "
                 f"{vacancy_full_name} | {company_name} | {action}"
             )
             return True

@@ -376,6 +376,15 @@ async def cv_file_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 async def additional_info_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """Обработка дополнительной информации и создание заявки"""
     user = update.effective_user
+
+    # Проверяем что пришло текстовое сообщение
+    if not update.message or not update.message.text:
+        await update.message.reply_text(
+            "❌ Пожалуйста, отправьте текстовое сообщение с дополнительной информацией о кандидате.",
+            reply_markup=get_cancel_keyboard()
+        )
+        return ADDITIONAL_INFO
+
     additional_info_text = update.message.text.strip()
 
     logger.info(f"Начало создания заявки для пользователя ID: {user.id}")
@@ -396,10 +405,14 @@ async def additional_info_handler(update: Update, context: ContextTypes.DEFAULT_
         if not line or line == "-":
             continue
 
+        # Убираем маркеры списка (•, -, *, число с точкой) в начале строки
+        line = re.sub(r"^[•\-\*]\s*", "", line).strip()
+        line = re.sub(r"^\d+\.\s*", "", line).strip()
+
         # Парсим локацию
         if re.match(r"^(локация|location|город|city)[\s:]+", line, re.IGNORECASE):
             location = re.sub(r"^(локация|location|город|city)[\s:]+", "", line, flags=re.IGNORECASE).strip()
-        elif not location and "," in line and not "@" in line:
+        elif not location and "," in line and not "@" in line and not re.match(r"\d{1,2}\.\d{1,2}\.\d{4}", line):
             # Если строка содержит запятую и не содержит @, скорее всего это локация
             location = line
 
@@ -420,16 +433,16 @@ async def additional_info_handler(update: Update, context: ContextTypes.DEFAULT_
                 pass
 
         # Парсим email
-        if re.match(r"^(почта|email|e-mail|mail)[\s:]+", line, re.IGNORECASE):
-            email = re.sub(r"^(почта|email|e-mail|mail)[\s:]+", "", line, flags=re.IGNORECASE).strip()
+        if re.match(r"^(почта|email|e-mail|mail|личная[\s_]почта)[\s:]+", line, re.IGNORECASE):
+            email = re.sub(r"^(почта|email|e-mail|mail|личная[\s_]почта)[\s:]+", "", line, flags=re.IGNORECASE).strip()
         elif "@" in line and "." in line and not line.startswith("@"):
             # Если строка содержит @ и точку, скорее всего это email
             email = line
 
         # Парсим телефон
-        if re.match(r"^(телефон|phone|тел|tel)[\s:]+", line, re.IGNORECASE):
-            phone = re.sub(r"^(телефон|phone|тел|tel)[\s:]+", "", line, flags=re.IGNORECASE).strip()
-        elif re.match(r"[\+]?[\d\s\-\(\)]+", line) and len(re.sub(r"[\s\-\(\)]", "", line)) >= 10:
+        if re.match(r"^(телефон|phone|тел|tel|личный[\s_]телефон)[\s:]+", line, re.IGNORECASE):
+            phone = re.sub(r"^(телефон|phone|тел|tel|личный[\s_]телефон)[\s:]+", "", line, flags=re.IGNORECASE).strip()
+        elif re.match(r"[\+]?[\d\s\-\(\)]+$", line) and len(re.sub(r"[\s\-\(\)]", "", line)) >= 10:
             # Если строка содержит в основном цифры и спецсимволы телефона
             phone = line
 

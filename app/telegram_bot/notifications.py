@@ -123,11 +123,14 @@ async def notify_receivers(bot: Bot, application: Application):
 
     # Получаем файл CV из MinIO
     minio_client = get_minio_client()
+    logger.info(f"Получение CV файла из MinIO: {application.cv_file_path}")
     success, cv_data, error = minio_client.get_file(application.cv_file_path)
 
     if not success:
-        logger.error(f"Ошибка при получении CV файла из MinIO: {error}")
+        logger.error(f"Ошибка при получении CV файла из MinIO (путь: {application.cv_file_path}): {error}")
         cv_data = None
+    else:
+        logger.info(f"CV файл успешно получен из MinIO, размер: {len(cv_data)} байт")
 
     # Отправляем уведомление выбранному получателю
     try:
@@ -141,19 +144,23 @@ async def notify_receivers(bot: Bot, application: Application):
         # Отправляем CV файл как документ
         if cv_data:
             try:
+                logger.info(f"Отправка CV файла получателю {receiver.telegram_id}, размер: {len(cv_data)} байт")
                 await bot.send_document(
                     chat_id=receiver.telegram_id,
                     document=InputFile(io.BytesIO(cv_data), filename=application.cv_file_name),
                     caption=f"📎 CV кандидата: {application.candidate_full_name}",
                 )
+                logger.info(f"CV файл успешно отправлен получателю {receiver.telegram_id}")
             except TelegramError as e:
-                logger.error(f"Ошибка при отправке CV файла получателю {receiver.telegram_id}: {e}")
+                logger.error(f"Ошибка при отправке CV файла получателю {receiver.telegram_id}: {e}", exc_info=True)
                 # Если не удалось отправить файл, отправляем ссылку
                 await bot.send_message(
                     chat_id=receiver.telegram_id,
                     text=f"⚠️ Не удалось отправить файл. Скачайте CV по ссылке:\n{application.get_cv_download_url()}",
                     parse_mode="HTML",
                 )
+        else:
+            logger.warning(f"CV данные отсутствуют для заявки #{application.id}, отправка файла пропущена")
 
         logger.info(
             f"Уведомление о заявке #{application.id} успешно отправлено получателю "
