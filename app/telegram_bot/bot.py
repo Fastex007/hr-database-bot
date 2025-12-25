@@ -410,50 +410,64 @@ async def additional_info_handler(update: Update, context: ContextTypes.DEFAULT_
         line = re.sub(r"^\d+\.\s*", "", line).strip()
 
         # Парсим локацию
-        if re.match(r"^(локация|location|город|city)[\s:]+", line, re.IGNORECASE):
-            location = re.sub(r"^(локация|location|город|city)[\s:]+", "", line, flags=re.IGNORECASE).strip()
+        if re.match(r"^(локация|location|город|city)[\s:.]+", line, re.IGNORECASE):
+            location = re.sub(r"^(локация|location|город|city)[\s:.]+", "", line, flags=re.IGNORECASE).strip()
         elif not location and "," in line and not "@" in line and not re.match(r"\d{1,2}\.\d{1,2}\.\d{4}", line):
             # Если строка содержит запятую и не содержит @, скорее всего это локация
             location = line
 
         # Парсим дату рождения
-        if re.match(r"^(дата[\s_]рождения|date[\s_]of[\s_]birth|birth[\s_]date|др)[\s:]+", line, re.IGNORECASE):
+        if re.match(r"^(дата[\s_]рождения|date[\s_]of[\s_]birth|birth[\s_]date|др)[\s:.]+", line, re.IGNORECASE):
             date_str = re.sub(
-                r"^(дата[\s_]рождения|date[\s_]of[\s_]birth|birth[\s_]date|др)[\s:]+", "", line, flags=re.IGNORECASE
+                r"^(дата[\s_]рождения|date[\s_]of[\s_]birth|birth[\s_]date|др)[\s:.]+", "", line, flags=re.IGNORECASE
             ).strip()
             try:
                 birth_date = datetime.strptime(date_str, "%d.%m.%Y").date()
             except ValueError:
                 pass
-        elif re.match(r"\d{1,2}\.\d{1,2}\.\d{4}", line):
+        elif not birth_date and re.match(r"^\d{1,2}\.\d{1,2}\.\d{4}$", line):
             # Если строка соответствует формату даты
             try:
                 birth_date = datetime.strptime(line, "%d.%m.%Y").date()
             except ValueError:
                 pass
 
-        # Парсим email
-        if re.match(r"^(почта|email|e-mail|mail|личная[\s_]почта)[\s:]+", line, re.IGNORECASE):
-            email = re.sub(r"^(почта|email|e-mail|mail|личная[\s_]почта)[\s:]+", "", line, flags=re.IGNORECASE).strip()
-        elif "@" in line and "." in line and not line.startswith("@"):
-            # Если строка содержит @ и точку, скорее всего это email
-            email = line
+        # Парсим email - сначала с префиксом
+        if re.match(r"^(почта|email|e-mail|mail|личная[\s_]почта)[\s:.]+", line, re.IGNORECASE):
+            email_text = re.sub(r"^(почта|email|e-mail|mail|личная[\s_]почта)[\s:.]+", "", line, flags=re.IGNORECASE).strip()
+            # Извлекаем только email, если есть дополнительный текст
+            email_match = re.search(r'[\w\.-]+@[\w\.-]+\.\w+', email_text)
+            if email_match:
+                email = email_match.group(0)
+            else:
+                email = email_text
+        elif not email and "@" in line and not line.startswith("@"):
+            # Если строка содержит @, извлекаем email
+            email_match = re.search(r'[\w\.-]+@[\w\.-]+\.\w+', line)
+            if email_match:
+                email = email_match.group(0)
 
-        # Парсим телефон
-        if re.match(r"^(телефон|phone|тел|tel|личный[\s_]телефон)[\s:]+", line, re.IGNORECASE):
-            phone = re.sub(r"^(телефон|phone|тел|tel|личный[\s_]телефон)[\s:]+", "", line, flags=re.IGNORECASE).strip()
-        elif re.match(r"[\+]?[\d\s\-\(\)]+$", line) and len(re.sub(r"[\s\-\(\)]", "", line)) >= 10:
-            # Если строка содержит в основном цифры и спецсимволы телефона
+        # Парсим телефон - поддерживаем "Тел.", "Тел:", "Телефон:" и т.д.
+        if re.match(r"^(телефон|phone|тел|tel|личный[\s_]телефон)[\s:.]+", line, re.IGNORECASE):
+            phone_text = re.sub(r"^(телефон|phone|тел|tel|личный[\s_]телефон)[\s:.]+", "", line, flags=re.IGNORECASE).strip()
+            # Извлекаем телефон, убирая возможные пометки типа (A1), (МТС) и т.д.
+            phone_match = re.search(r'[\+]?[\d\s\-\(\)]{10,}', phone_text)
+            if phone_match:
+                phone = phone_match.group(0).strip()
+            else:
+                phone = phone_text
+        elif not phone and re.match(r"^[\+]?[\d\s\-\(\)]+$", line) and len(re.sub(r"[\s\-\(\)]", "", line)) >= 10:
+            # Если строка содержит только цифры и спецсимволы телефона
             phone = line
 
         # Парсим telegram username
-        if re.match(r"^(telegram|телеграм|username|юзернейм)[\s:]+", line, re.IGNORECASE):
+        if re.match(r"^(telegram|телеграм|username|юзернейм)[\s:.]+", line, re.IGNORECASE):
             telegram_username = re.sub(
-                r"^(telegram|телеграм|username|юзернейм)[\s:]+", "", line, flags=re.IGNORECASE
+                r"^(telegram|телеграм|username|юзернейм)[\s:.]+", "", line, flags=re.IGNORECASE
             ).strip()
             if telegram_username.startswith("@"):
                 telegram_username = telegram_username[1:]
-        elif line.startswith("@"):
+        elif not telegram_username and line.startswith("@"):
             telegram_username = line[1:]
 
     await update.message.reply_text("⏳ Создаю заявку, пожалуйста подождите...")
@@ -504,6 +518,7 @@ async def additional_info_handler(update: Update, context: ContextTypes.DEFAULT_
             cv_file_path=file_path,
             cv_file_size=context.user_data["cv_file_size"],
             cv_mime_type=context.user_data["cv_mime_type"],
+            candidate_additional_info=additional_info_text,  # Сохраняем исходный текст
             candidate_location=location,
             candidate_birth_date=birth_date,
             candidate_email=email,

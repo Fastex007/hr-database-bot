@@ -52,6 +52,11 @@ class Application(models.Model):
     requirements_notes = models.TextField(verbose_name="Соответствие требованиям")
 
     # Шаг 7: Дополнительные данные по специалисту
+    candidate_additional_info = models.TextField(
+        verbose_name="Дополнительная информация (исходный текст)",
+        blank=True,
+        help_text="Исходный текст из шага 7 как ввел пользователь"
+    )
     candidate_location = models.CharField(max_length=500, verbose_name="Локация", blank=True)
     candidate_birth_date = models.DateField(verbose_name="Дата рождения", null=True, blank=True)
     candidate_email = models.EmailField(max_length=255, verbose_name="Личная почта", blank=True)

@@ -133,22 +133,38 @@ async def notify_receivers(bot: Bot, application: Application):
         f"   <b>ФИО:</b> {application.candidate_full_name}",
     ])
 
+    # Показываем исходный текст из шага 7 "как есть"
+    if application.candidate_additional_info:
+        message_parts.append("")
+        message_parts.append("📝 <b>ДОПОЛНИТЕЛЬНАЯ ИНФОРМАЦИЯ:</b>")
+        # Добавляем каждую строку с отступом для красоты
+        for line in application.candidate_additional_info.split("\n"):
+            if line.strip():
+                message_parts.append(f"   {line.strip()}")
+        message_parts.append("")
+
+    # Показываем распознанные данные (если удалось распарсить)
+    parsed_data = []
     if application.candidate_location:
-        message_parts.append(f"   📍 <b>Локация:</b> {application.candidate_location}")
+        parsed_data.append(f"   📍 <b>Локация:</b> {application.candidate_location}")
 
     if application.candidate_birth_date:
-        message_parts.append(
+        parsed_data.append(
             f"   🎂 <b>Дата рождения:</b> {application.candidate_birth_date.strftime('%d.%m.%Y')}"
         )
 
     if application.candidate_email:
-        message_parts.append(f"   ✉️ <b>Email:</b> {application.candidate_email}")
+        parsed_data.append(f"   ✉️ <b>Email:</b> {application.candidate_email}")
 
     if application.candidate_phone:
-        message_parts.append(f"   📞 <b>Телефон:</b> {application.candidate_phone}")
+        parsed_data.append(f"   📞 <b>Телефон:</b> {application.candidate_phone}")
 
     if application.candidate_telegram_username:
-        message_parts.append(f"   💬 <b>Telegram:</b> @{application.candidate_telegram_username}")
+        parsed_data.append(f"   💬 <b>Telegram:</b> @{application.candidate_telegram_username}")
+
+    if parsed_data:
+        message_parts.append("<i>Распознанные данные:</i>")
+        message_parts.extend(parsed_data)
 
     message_parts.extend(
         [
