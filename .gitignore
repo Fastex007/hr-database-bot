@@ -85,3 +85,4 @@ coverage.xml
 .mypy_cache/
 .dmypy.json
 dmypy.json
+app/service_account.json
