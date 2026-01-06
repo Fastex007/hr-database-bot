@@ -1,4 +1,3 @@
-"""Утилита для работы с MinIO"""
 import io
 import logging
 import time
@@ -13,8 +12,6 @@ logger = logging.getLogger(__name__)
 
 
 class MinIOClient:
-    """Клиент для работы с MinIO"""
-
     def __init__(self):
         self.client = Minio(
             settings.MINIO_ENDPOINT,
@@ -26,7 +23,6 @@ class MinIOClient:
         self._ensure_bucket_exists()
 
     def _ensure_bucket_exists(self, max_retries: int = 3, retry_delay: int = 2):
-        """Создать bucket если не существует (с retry логикой)"""
         for attempt in range(max_retries):
             try:
                 if not self.client.bucket_exists(self.bucket_name):
@@ -56,20 +52,6 @@ class MinIOClient:
         self, file_data: bytes, file_name: str, content_type: str = "application/octet-stream",
         max_retries: int = 3, retry_delay: int = 2
     ) -> Tuple[bool, Optional[str], Optional[str]]:
-        """
-        Загрузить файл в MinIO (с retry логикой)
-
-        Args:
-            file_data: Данные файла в байтах
-            file_name: Имя файла
-            content_type: MIME тип файла
-            max_retries: Максимальное количество попыток
-            retry_delay: Задержка между попытками в секундах
-
-        Returns:
-            Tuple[bool, Optional[str], Optional[str]]: (успех, путь к файлу, сообщение об ошибке)
-        """
-        # Генерируем уникальное имя файла с timestamp
         import uuid
         from datetime import datetime
 
@@ -114,19 +96,9 @@ class MinIOClient:
                     logger.error(error_msg)
                     return False, None, error_msg
 
-        # На случай если цикл завершился без return (не должно произойти)
         return False, None, "Неизвестная ошибка при загрузке файла"
 
     def get_file(self, object_name: str) -> Tuple[bool, Optional[bytes], Optional[str]]:
-        """
-        Получить файл из MinIO
-
-        Args:
-            object_name: Путь к файлу в MinIO
-
-        Returns:
-            Tuple[bool, Optional[bytes], Optional[str]]: (успех, данные файла, сообщение об ошибке)
-        """
         try:
             response = self.client.get_object(self.bucket_name, object_name)
             file_data = response.read()
@@ -146,16 +118,6 @@ class MinIOClient:
             return False, None, error_msg
 
     def get_presigned_url(self, object_name: str, expires: timedelta = timedelta(hours=1)) -> Optional[str]:
-        """
-        Получить presigned URL для скачивания файла
-
-        Args:
-            object_name: Путь к файлу в MinIO
-            expires: Время жизни ссылки
-
-        Returns:
-            Optional[str]: URL для скачивания или None
-        """
         try:
             url = self.client.presigned_get_object(
                 self.bucket_name,
@@ -168,15 +130,6 @@ class MinIOClient:
             return None
 
     def delete_file(self, object_name: str) -> Tuple[bool, Optional[str]]:
-        """
-        Удалить файл из MinIO
-
-        Args:
-            object_name: Путь к файлу в MinIO
-
-        Returns:
-            Tuple[bool, Optional[str]]: (успех, сообщение об ошибке)
-        """
         try:
             self.client.remove_object(self.bucket_name, object_name)
             logger.info(f"Файл {object_name} успешно удален")
@@ -187,12 +140,10 @@ class MinIOClient:
             return False, error_msg
 
 
-# Singleton instance
 _minio_client: Optional[MinIOClient] = None
 
 
 def get_minio_client() -> MinIOClient:
-    """Получить singleton instance MinIO клиента"""
     global _minio_client
     if _minio_client is None:
         _minio_client = MinIOClient()

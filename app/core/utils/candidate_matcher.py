@@ -1,4 +1,3 @@
-"""Утилита для поиска и сопоставления кандидатов"""
 import re
 import logging
 from typing import Optional
@@ -10,47 +9,22 @@ logger = logging.getLogger(__name__)
 
 
 def normalize_name(name: str) -> str:
-    """
-    Нормализация ФИО для сравнения
-
-    Args:
-        name: ФИО кандидата
-
-    Returns:
-        str: Нормализованное ФИО (нижний регистр, без лишних пробелов)
-    """
     if not name:
         return ""
 
-    # Приводим к нижнему регистру
     name = name.lower().strip()
-
-    # Убираем множественные пробелы
     name = re.sub(r'\s+', ' ', name)
-
-    # Убираем точки (для инициалов)
     name = name.replace('.', '')
 
     return name
 
 
 def normalize_phone(phone: str) -> str:
-    """
-    Нормализация телефона для сравнения
-
-    Args:
-        phone: Номер телефона
-
-    Returns:
-        str: Только цифры
-    """
     if not phone:
         return ""
 
-    # Оставляем только цифры
     digits = re.sub(r'\D', '', phone)
 
-    # Убираем ведущую 8 или 7 для российских номеров (приводим к единому формату)
     if digits.startswith('8') and len(digits) == 11:
         digits = '7' + digits[1:]
 

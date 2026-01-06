@@ -1,4 +1,3 @@
-"""Утилита для работы с Google Sheets"""
 import logging
 from typing import Optional
 from datetime import datetime
@@ -11,17 +10,14 @@ logger = logging.getLogger(__name__)
 
 
 class GoogleSheetsClient:
-    """Клиент для работы с Google Sheets"""
-
     def __init__(self):
         self.client = None
         self.spreadsheet = None
-        self._vacancies_cache = {}  # Кэш для списка вакансий {ID: полное_название}
-        self._cache_timestamp = None  # Время последнего обновления кэша
+        self._vacancies_cache = {}
+        self._cache_timestamp = None
         self._initialize_client()
 
     def _initialize_client(self):
-        """Инициализация клиента Google Sheets"""
         try:
             if not settings.GOOGLE_SHEETS_CREDENTIALS_FILE:
                 logger.warning("GOOGLE_SHEETS_CREDENTIALS_FILE не указан в настройках")
@@ -31,21 +27,17 @@ class GoogleSheetsClient:
                 logger.warning("GOOGLE_SHEETS_SPREADSHEET_ID не указан в настройках")
                 return
 
-            # Определяем scope для работы с Google Sheets
             scopes = [
                 "https://www.googleapis.com/auth/spreadsheets",
                 "https://www.googleapis.com/auth/drive",
             ]
 
-            # Создаем credentials из JSON файла
             creds = Credentials.from_service_account_file(
                 settings.GOOGLE_SHEETS_CREDENTIALS_FILE, scopes=scopes
             )
 
-            # Создаем клиент
             self.client = gspread.authorize(creds)
 
-            # Открываем таблицу
             self.spreadsheet = self.client.open_by_key(settings.GOOGLE_SHEETS_SPREADSHEET_ID)
 
             logger.info("Google Sheets клиент успешно инициализирован")

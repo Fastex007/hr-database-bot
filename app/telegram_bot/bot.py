@@ -1,14 +1,11 @@
-"""Telegram бот для приема заявок"""
 import logging
 import os
 import sys
 import django
 
-# Настройка Django
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 django.setup()
 
-# Настройка логирования
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
@@ -36,7 +33,6 @@ from .notifications import notify_receivers
 
 logger = logging.getLogger(__name__)
 
-# Состояния разговора
 (
     VACANCY_ID,
     COMPANY_NAME,
@@ -47,9 +43,8 @@ logger = logging.getLogger(__name__)
     ADDITIONAL_INFO,
 ) = range(7)
 
-# Клавиатуры
+
 def get_main_keyboard():
-    """Главная клавиатура с основными командами"""
     keyboard = [
         ["📝 Создать заявку"],
         ["ℹ️ Помощь", "❌ Отмена"],
@@ -58,19 +53,16 @@ def get_main_keyboard():
 
 
 def get_cancel_keyboard():
-    """Клавиатура только с кнопкой отмены"""
     keyboard = [["❌ Отмена"]]
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Обработчик команды /start"""
     user = update.effective_user
     telegram_id = user.id
 
     logger.info(f"Команда /start от пользователя {user.username or user.first_name} (ID: {telegram_id})")
 
-    # Создаем или получаем пользователя
     telegram_user, created = await sync_to_async(TelegramUser.objects.get_or_create)(
         telegram_id=telegram_id,
         defaults={
@@ -81,7 +73,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     )
 
     if not created:
-        # Обновляем данные пользователя
         telegram_user.username = user.username
         telegram_user.first_name = user.first_name
         telegram_user.last_name = user.last_name
@@ -111,7 +102,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 
 
 async def new_application(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Начать процесс создания новой заявки"""
     user = update.effective_user
     logger.info(f"Пользователь {user.username or user.first_name} (ID: {user.id}) начал создание заявки")
 
@@ -125,7 +115,6 @@ async def new_application(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
 
 async def vacancy_id_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Обработка ID вакансии"""
     vacancy_id = update.message.text.strip()
 
     logger.info(f"Получен ID вакансии: {vacancy_id} от пользователя ID: {update.effective_user.id}")
@@ -137,10 +126,8 @@ async def vacancy_id_handler(update: Update, context: ContextTypes.DEFAULT_TYPE)
         )
         return VACANCY_ID
 
-    # Убираем пробелы из введенного значения
     vacancy_id_clean = vacancy_id.replace(" ", "")
 
-    # Проверяем, что это число
     if not vacancy_id_clean.isdigit():
         await update.message.reply_text(
             "❌ ID вакансии должен содержать только цифры. Пожалуйста, укажите корректное число в качестве ID вакансии:",
@@ -158,7 +145,6 @@ async def vacancy_id_handler(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
 
 async def company_name_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Обработка наименования компании"""
     company_name = update.message.text.strip()
 
     if not company_name:
@@ -178,7 +164,6 @@ async def company_name_handler(update: Update, context: ContextTypes.DEFAULT_TYP
 
 
 async def candidate_name_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Обработка ФИО кандидата"""
     candidate_name = update.message.text.strip()
 
     if not candidate_name:
@@ -198,12 +183,9 @@ async def candidate_name_handler(update: Update, context: ContextTypes.DEFAULT_T
 
 
 async def hourly_rate_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Обработка рейта в час"""
     rate_text = update.message.text.strip()
 
-    # Валидация: проверяем что это число
     try:
-        # Убираем возможные пробелы и запятые
         rate_text = rate_text.replace(" ", "").replace(",", ".")
         hourly_rate = float(rate_text)
 
@@ -233,7 +215,6 @@ async def hourly_rate_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 async def requirements_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Обработка соответствия требованиям"""
     requirements = update.message.text.strip()
 
     if not requirements:
@@ -265,10 +246,8 @@ async def requirements_handler(update: Update, context: ContextTypes.DEFAULT_TYP
 
 
 async def cv_file_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Обработка CV файла"""
     user = update.effective_user
 
-    # Проверяем, что это именно файл (документ)
     if not update.message.document:
         await update.message.reply_text(
             "❌ <b>Это не файл!</b>\n\n"
@@ -285,7 +264,6 @@ async def cv_file_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     document = update.message.document
 
-    # Проверяем размер файла (макс 20 МБ)
     if document.file_size > 20 * 1024 * 1024:
         await update.message.reply_text(
             "❌ <b>Размер файла слишком большой!</b>\n\n"
@@ -301,7 +279,6 @@ async def cv_file_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         )
         return CV_FILE
 
-    # Проверяем тип файла
     is_word_file = False
     if document.file_name:
         is_word_file = document.file_name.lower().endswith((".doc", ".docx"))
@@ -337,11 +314,9 @@ async def cv_file_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     )
 
     try:
-        # Скачиваем файл
         file = await context.bot.get_file(document.file_id)
         file_data = await file.download_as_bytearray()
 
-        # Сохраняем информацию о файле
         context.user_data["cv_file_id"] = document.file_id
         context.user_data["cv_file_data"] = bytes(file_data)
         context.user_data["cv_file_name"] = document.file_name
@@ -374,10 +349,8 @@ async def cv_file_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
 
 async def additional_info_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Обработка дополнительной информации и создание заявки"""
     user = update.effective_user
 
-    # Проверяем что пришло текстовое сообщение
     if not update.message or not update.message.text:
         await update.message.reply_text(
             "❌ Пожалуйста, отправьте текстовое сообщение с дополнительной информацией о кандидате.",
@@ -389,7 +362,6 @@ async def additional_info_handler(update: Update, context: ContextTypes.DEFAULT_
 
     logger.info(f"Начало создания заявки для пользователя ID: {user.id}")
 
-    # Парсим дополнительную информацию
     from datetime import datetime
     import re
 
@@ -405,18 +377,14 @@ async def additional_info_handler(update: Update, context: ContextTypes.DEFAULT_
         if not line or line == "-":
             continue
 
-        # Убираем маркеры списка (•, -, *, число с точкой) в начале строки
         line = re.sub(r"^[•\-\*]\s*", "", line).strip()
         line = re.sub(r"^\d+\.\s*", "", line).strip()
 
-        # Парсим локацию
         if re.match(r"^(локация|location|город|city)[\s:.]+", line, re.IGNORECASE):
             location = re.sub(r"^(локация|location|город|city)[\s:.]+", "", line, flags=re.IGNORECASE).strip()
         elif not location and "," in line and not "@" in line and not re.match(r"\d{1,2}\.\d{1,2}\.\d{4}", line):
-            # Если строка содержит запятую и не содержит @, скорее всего это локация
             location = line
 
-        # Парсим дату рождения
         if re.match(r"^(дата[\s_]рождения|date[\s_]of[\s_]birth|birth[\s_]date|др)[\s:.]+", line, re.IGNORECASE):
             date_str = re.sub(
                 r"^(дата[\s_]рождения|date[\s_]of[\s_]birth|birth[\s_]date|др)[\s:.]+", "", line, flags=re.IGNORECASE
@@ -426,41 +394,33 @@ async def additional_info_handler(update: Update, context: ContextTypes.DEFAULT_
             except ValueError:
                 pass
         elif not birth_date and re.match(r"^\d{1,2}\.\d{1,2}\.\d{4}$", line):
-            # Если строка соответствует формату даты
             try:
                 birth_date = datetime.strptime(line, "%d.%m.%Y").date()
             except ValueError:
                 pass
 
-        # Парсим email - сначала с префиксом
         if re.match(r"^(почта|email|e-mail|mail|личная[\s_]почта)[\s:.]+", line, re.IGNORECASE):
             email_text = re.sub(r"^(почта|email|e-mail|mail|личная[\s_]почта)[\s:.]+", "", line, flags=re.IGNORECASE).strip()
-            # Извлекаем только email, если есть дополнительный текст
             email_match = re.search(r'[\w\.-]+@[\w\.-]+\.\w+', email_text)
             if email_match:
                 email = email_match.group(0)
             else:
                 email = email_text
         elif not email and "@" in line and not line.startswith("@"):
-            # Если строка содержит @, извлекаем email
             email_match = re.search(r'[\w\.-]+@[\w\.-]+\.\w+', line)
             if email_match:
                 email = email_match.group(0)
 
-        # Парсим телефон - поддерживаем "Тел.", "Тел:", "Телефон:" и т.д.
         if re.match(r"^(телефон|phone|тел|tel|личный[\s_]телефон)[\s:.]+", line, re.IGNORECASE):
             phone_text = re.sub(r"^(телефон|phone|тел|tel|личный[\s_]телефон)[\s:.]+", "", line, flags=re.IGNORECASE).strip()
-            # Извлекаем телефон, убирая возможные пометки типа (A1), (МТС) и т.д.
             phone_match = re.search(r'[\+]?[\d\s\-\(\)]{10,}', phone_text)
             if phone_match:
                 phone = phone_match.group(0).strip()
             else:
                 phone = phone_text
         elif not phone and re.match(r"^[\+]?[\d\s\-\(\)]+$", line) and len(re.sub(r"[\s\-\(\)]", "", line)) >= 10:
-            # Если строка содержит только цифры и спецсимволы телефона
             phone = line
 
-        # Парсим telegram username
         if re.match(r"^(telegram|телеграм|username|юзернейм)[\s:.]+", line, re.IGNORECASE):
             telegram_username = re.sub(
                 r"^(telegram|телеграм|username|юзернейм)[\s:.]+", "", line, flags=re.IGNORECASE
@@ -473,7 +433,6 @@ async def additional_info_handler(update: Update, context: ContextTypes.DEFAULT_
     await update.message.reply_text("⏳ Создаю заявку, пожалуйста подождите...")
 
     try:
-        # Загружаем файл в MinIO
         logger.info(f"Загрузка CV в MinIO для пользователя ID: {user.id}")
         minio_client = get_minio_client()
         success, file_path, error = minio_client.upload_file(
@@ -490,7 +449,6 @@ async def additional_info_handler(update: Update, context: ContextTypes.DEFAULT_
             )
             return ConversationHandler.END
 
-        # Получаем или создаем пользователя
         telegram_user, created = await sync_to_async(TelegramUser.objects.get_or_create)(
             telegram_id=update.effective_user.id,
             defaults={
@@ -506,7 +464,6 @@ async def additional_info_handler(update: Update, context: ContextTypes.DEFAULT_
                 f"Имя: {update.effective_user.first_name} {update.effective_user.last_name}"
             )
 
-        # Создаем заявку
         application = await sync_to_async(ApplicationModel.objects.create)(
             sender=telegram_user,
             vacancy_id=context.user_data["vacancy_id"],
@@ -532,7 +489,6 @@ async def additional_info_handler(update: Update, context: ContextTypes.DEFAULT_
             f"Кандидат: {application.candidate_full_name}, Отправитель ID: {user.id}"
         )
 
-        # Формируем сообщение об успехе
         success_message = (
             f"✅ <b>Заявка #{application.id} успешно создана!</b>\n\n"
             f"📋 <b>ID вакансии:</b> {application.vacancy_id}\n"
@@ -550,11 +506,9 @@ async def additional_info_handler(update: Update, context: ContextTypes.DEFAULT_
 
         await update.message.reply_text(success_message, parse_mode="HTML", reply_markup=get_main_keyboard())
 
-        # Сначала назначаем ответственного (receiver) через notify_receivers
         logger.info(f"Отправка уведомлений о заявке #{application.id}")
         await notify_receivers(context.bot, application)
 
-        # Потом сохраняем в Google Sheets (после того как receiver уже назначен)
         try:
             logger.info(f"Сохранение заявки #{application.id} в Google Sheets")
             google_sheets_client = get_google_sheets_client()
@@ -562,9 +516,7 @@ async def additional_info_handler(update: Update, context: ContextTypes.DEFAULT_
             logger.info(f"Заявка #{application.id} успешно сохранена в Google Sheets")
         except Exception as e:
             logger.error(f"Ошибка при сохранении заявки #{application.id} в Google Sheets: {e}", exc_info=True)
-            # Не прерываем работу бота если Google Sheets недоступен
 
-        # Очищаем данные пользователя
         context.user_data.clear()
 
         return ConversationHandler.END
@@ -581,7 +533,6 @@ async def additional_info_handler(update: Update, context: ContextTypes.DEFAULT_
 
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Отмена операции"""
     user = update.effective_user
     logger.info(f"Пользователь {user.username or user.first_name} (ID: {user.id}) отменил операцию")
 
@@ -593,7 +544,6 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Обработчик команды помощи"""
     user = update.effective_user
     logger.info(f"Команда /help от пользователя {user.username or user.first_name} (ID: {user.id})")
 
@@ -621,7 +571,6 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
 
 
 async def handle_text_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Обработчик текстовых кнопок"""
     text = update.message.text
     user = update.effective_user
 
@@ -632,7 +581,6 @@ async def handle_text_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
     elif text == "❌ Отмена":
         return await cancel(update, context)
     else:
-        # Неизвестная команда
         await update.message.reply_text(
             "❓ Неизвестная команда. Используйте кнопки меню или команды:\n"
             "/start - начать работу\n"
@@ -645,7 +593,6 @@ async def handle_text_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 def main():
-    """Запуск бота"""
     logger.info("=" * 60)
     logger.info("🤖 Запуск Telegram бота для приема заявок на вакансии")
     logger.info("=" * 60)
@@ -660,11 +607,9 @@ def main():
     logger.info(f"📦 MinIO: {settings.MINIO_ENDPOINT}")
     logger.info(f"💾 Redis: {settings.REDIS_HOST}:{settings.REDIS_PORT}")
 
-    # Создаем приложение
     logger.info("Создание экземпляра Telegram Application...")
     application = Application.builder().token(settings.TELEGRAM_BOT_TOKEN).build()
 
-    # Обработчик разговора для создания заявки
     conv_handler = ConversationHandler(
         entry_points=[
             CommandHandler("new_application", new_application),
@@ -706,16 +651,13 @@ def main():
         ],
     )
 
-    # Регистрируем обработчики
     logger.info("Регистрация обработчиков команд...")
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("help", help_command))
     application.add_handler(conv_handler)
-    # Обработчик кнопок вне разговора
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_buttons))
     logger.info("✅ Обработчики зарегистрированы")
 
-    # Запускаем бота
     logger.info("=" * 60)
     logger.info("🚀 БОТ УСПЕШНО ЗАПУЩЕН И ГОТОВ К РАБОТЕ!")
     logger.info("=" * 60)
